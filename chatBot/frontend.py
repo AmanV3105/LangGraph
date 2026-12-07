@@ -1,5 +1,5 @@
 import streamlit as st
-from backend import chatbot
+from backend import chatbot, get_all_threads
 from langchain_core.messages import HumanMessage
 import uuid
 
@@ -51,7 +51,7 @@ if "thread_id" not in st.session_state:
     st.session_state.thread_id = generate_thread_id()
 
 if "chat_thread" not in st.session_state:
-    st.session_state["chat_thread"] = []
+    st.session_state["chat_thread"] = get_all_threads()
 
 
 insert_chat_thread(st.session_state["thread_id"])
