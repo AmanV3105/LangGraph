@@ -89,7 +89,7 @@ for message in st.session_state.messages:
         st.markdown(message["content"])
 
 
-CONFIG = {"configurable": {"thread_id": st.session_state["thread_id"]}}
+CONFIG = {"configurable": {"thread_id": st.session_state["thread_id"]}, 'metadata' : {'thread_id' : st.session_state["thread_id"]}, 'run_name' : 'chatbot_run'}
 # Chat input
 if prompt := st.chat_input("Type your message here..."):
 
