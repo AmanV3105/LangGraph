@@ -7,6 +7,10 @@ from pydantic import BaseModel, Field
 from typing import TypedDict, Literal, Annotated
 from dotenv import load_dotenv
 import sqlite3
+from langchain_core.tools import tool
+import os
+from langchain_community.tools import DuckDuckGoSearchResults
+from langgraph.prebuilt import ToolNode, tools_condition
 
 load_dotenv()
 class ChatBotState(TypedDict):
@@ -14,16 +18,54 @@ class ChatBotState(TypedDict):
 
 llm = ChatGroq(model='qwen/qwen3.8-27b')
 
-def chat_node(state: ChatBotState):
-  response = llm.invoke(state['messages'])
-  return {'messages' : [response]}
-
 conn = sqlite3.connect('chatbot.db', check_same_thread=False)
 checkpointer = SqliteSaver(conn=conn)
+
+# Tools
+duckduckgo_search = DuckDuckGoSearchResults(region = 'us-en')
+
+@tool
+def calculator(first_num : float, second_num : float, operation : str) -> dict:
+    """ 
+    A simple calculator tool that performs basic arithmetic operations based on operation : add/subtratct/multiply/divide.
+    """
+    if (operation == 'add'):
+        result = first_num + second_num
+    elif (operation == 'subtract'):
+        result = first_num - second_num
+    elif (operation == 'multiply'):
+        result = first_num * second_num
+    elif (operation == 'divide'):
+        result = first_num / second_num
+    return {'first_num' : first_num, 'second_num' : second_num, 'operation' : operation, 'result' : result}
+
+@tool
+def stockCalculator(symbol : str) -> dict:
+    """
+    A simple stock calculator tool that fetches the current stock price for a given symbol.
+    """
+    import requests
+    api_key = os.environ.get('STOCK_API_KEY')
+    response = requests.get(f'https://www.alphavantage.co/query?function=GLOBAL_QUOTE&symbol={symbol}&apikey={api_key}')
+    return response.json()
+
+
+tools = [duckduckgo_search, calculator, stockCalculator]
+llm_with_tools = llm.bind_tools(tools)
+
+
+def chat_node(state: ChatBotState):
+  response = llm_with_tools.invoke(state['messages'])
+  return {'messages' : [response]}
+
+tool_node = ToolNode(tools)
+
 graph = StateGraph(ChatBotState)
 graph.add_node('chat_node', chat_node)
+graph.add_node('tools', tool_node)
 graph.add_edge(START, 'chat_node')
-graph.add_edge('chat_node', END)
+graph.add_conditional_edges('chat_node', tools_condition)
+graph.add_edge('tools', 'chat_node')
 
 chatbot = graph.compile(checkpointer=checkpointer)
 
